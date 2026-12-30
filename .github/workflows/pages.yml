@@ -1,0 +1,57 @@
+name: Build tiles and deploy Pages
+
+# Rebuilds the tile pyramids from the MBTiles attached to the newest release,
+# then publishes docs/ plus the tiles to GitHub Pages.
+on:
+  release:
+    types: [published, edited]
+  push:
+    branches: [main]
+    paths: ["docs/**", "scripts/build_tiles.py", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow
+      - name: Download MBTiles from the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p sheets
+          if gh release view --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.mbtiles' --dir sheets
+          fi
+          ls -la sheets
+      - name: Build site
+        run: |
+          cp -r docs _site
+          python scripts/build_tiles.py sheets _site
+          du -sh _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
