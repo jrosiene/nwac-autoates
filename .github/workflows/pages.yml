@@ -34,7 +34,8 @@ jobs:
         run: |
           mkdir -p sheets
           if gh release view --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.mbtiles' --dir sheets
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.mbtiles' --pattern '*.zip' --dir sheets || true
+            for z in sheets/*.zip; do [ -e "$z" ] && unzip -o -j -q "$z" '*.mbtiles' -d sheets; done
           fi
           ls -la sheets
       - name: Build site
