@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NWAC AutoATES (unvalidated)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, sans-serif; }
+  #map { position: absolute; inset: 0; }
+  .panel { background: #fff; padding: 8px 10px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.3); max-width: 260px; }
+  .warn { position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); top: 8px; background: #fff3cd; border: 1px solid #c9a227;
+          padding: 6px 12px; border-radius: 6px; max-width: min(92vw, 640px); text-align: center; }
+  .sw { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid #0003; }
+  .leg div { margin: 2px 0; }
+  input[type=range] { width: 100%; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="warn"><b>Unvalidated model output</b>: AutoATES with default parameters and no local calibration. Not a substitute for the
+  <a href="https://nwac.us" target="_blank" rel="noopener">NWAC forecast</a> or judgement.
+  <a href="https://github.com/jrosiene/nwac-autoates#readme" target="_blank" rel="noopener">Details and CalTopo URLs</a></div>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const base = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+  { maxZoom: 17, attribution: "Base: © OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)" });
+const attr = "ATES: AutoATES (unvalidated) | DEM: USGS 3DEP, © JAXA AW3D30 | canopy: NLCD 2021 | zones: NWAC";
+const mk = (name, maxNative) => L.tileLayer(`tiles/${name}/{z}/{x}/{y}.png`,
+  { minZoom: 6, minNativeZoom: 10, maxNativeZoom: maxNative, maxZoom: 17, opacity: 0.6, attribution: attr });
+const layers = { "ATES v3": mk("v3", 14), "ATES v2": mk("v2", 15), "v3 vs v2": mk("v3_vs_v2", 14) };
+const map = L.map("map", { center: [47.42, -121.42], zoom: 11, layers: [base, layers["ATES v3"]] });
+L.control.layers(null, layers, { collapsed: false }).addTo(map);
+
+const legends = {
+  ates: [["#2e9e3e","Simple"],["#2f6fd6","Challenging"],["#111111","Complex"],["#cc2b8f","Extreme"]],
+  diff: [["#f39c12","v3 one class higher"],["#c0392b","v3 two+ higher"],["#2f6fd6","v3 lower"]],
+};
+const ctl = L.control({ position: "bottomleft" });
+ctl.onAdd = () => {
+  const d = L.DomUtil.create("div", "panel");
+  d.innerHTML = `<div class="leg" id="leg"></div>
+    <label>Opacity <input id="op" type="range" min="0" max="1" step="0.05" value="0.6"></label>`;
+  L.DomEvent.disableClickPropagation(d);
+  return d;
+};
+ctl.addTo(map);
+function refresh() {
+  const on = Object.entries(layers).filter(([, l]) => map.hasLayer(l)).map(([n]) => n);
+  let html = "";
+  if (on.some(n => n.startsWith("ATES"))) html += legends.ates.map(([c, t]) => `<div><span class="sw" style="background:${c}"></span>${t}</div>`).join("");
+  if (on.includes("v3 vs v2")) html += (html ? "<hr>" : "") + legends.diff.map(([c, t]) => `<div><span class="sw" style="background:${c}"></span>${t}</div>`).join("");
+  document.getElementById("leg").innerHTML = html || "<i>No ATES layer on</i>";
+}
+map.on("overlayadd overlayremove", refresh); refresh();
+document.getElementById("op").addEventListener("input", e => Object.values(layers).forEach(l => l.setOpacity(+e.target.value)));
+</script>
+</body>
+</html>
